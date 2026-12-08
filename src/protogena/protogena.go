@@ -81,7 +81,7 @@ func generateHandlers(gen *protogen.Plugin, file *protogen.File, targetDir strin
 			reqType := g.QualifiedGoIdent(method.Input.GoIdent)
 			respType := g.QualifiedGoIdent(method.Output.GoIdent)
 
-			g.P("func (s *", service.GoName, ") ", method.GoName, "(ctx ", ctxType, ", req *", reqType, ") (*", respType, ", error) {")
+			g.P("func (s ", service.GoName, ") ", method.GoName, "(ctx ", ctxType, ", req *", reqType, ") (*", respType, ", error) {")
 			g.P("\treturn nil, ", statusErrorf, "(", codesUnimplemented, ", \"method ", method.GoName, " not implemented\")")
 			g.P("}")
 		}

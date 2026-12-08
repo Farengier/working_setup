@@ -1,0 +1,127 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "deps.fullname" . }}-hindsight-api
+  {{- include "deps.componentLabels" (dict "root" $ "component" "hindsight-api") | nindent 2 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "deps.selector" (dict "root" $ "component" "hindsight-api") | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "deps.selector" (dict "root" $ "component" "hindsight-api") | nindent 6 }}
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: db-init
+          image: "{{ .Values.postgres.image.src }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          env:
+            - { name: PGHOST, value: "{{ .Values.postgres.service.name }}" }
+            - { name: PGPORT, value: {{ .Values.postgres.service.port | quote }} }
+            - { name: PGUSER, value: "{{ .Values.postgres.auth.username }}" }
+            - { name: DB_NAME, value: "{{ .Values.hindsight.db.name }}" }
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "deps.postgres.secretName" . }}
+                  key: password
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              until psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -tAc 'select 1' >/dev/null; do
+                echo "waiting for postgres at $PGHOST:$PGPORT"
+                sleep 3
+              done
+
+              exists="$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -tAc \
+                "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")"
+
+              if [ "$exists" = "1" ]; then
+                echo "database $DB_NAME already exists"
+              else
+                echo "creating database $DB_NAME"
+                psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 \
+                  -c "CREATE DATABASE \"$DB_NAME\""
+              fi
+
+              psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
+                -c "CREATE EXTENSION IF NOT EXISTS vector"
+              psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
+                -c "CREATE EXTENSION IF NOT EXISTS pg_trgm"
+
+              echo "database $DB_NAME is ready"
+      containers:
+        - name: api
+          image: "{{ .Values.hindsight.image.src }}"
+          imagePullPolicy: {{ .Values.hindsight.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8888
+            - name: ui
+              containerPort: 9999
+          envFrom:
+            - configMapRef:
+                name: {{ include "deps.hindsight.configName" . }}
+            - secretRef:
+                name: {{ include "deps.hindsight.secretName" . }}
+          env:
+            - { name: HINDSIGHT_API_WORKER_ENABLED, value: "false" }
+            - { name: HINDSIGHT_API_WORKER_ID, value: hindsight-api }
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "deps.postgres.secretName" . }}
+                  key: password
+            - name: HINDSIGHT_API_DATABASE_URL
+              value: "postgresql://{{ .Values.postgres.auth.username }}:$(PGPASSWORD)@{{ .Values.postgres.service.name }}:{{ .Values.postgres.service.port }}/{{ .Values.hindsight.db.name }}"
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.hindsight.api.resources | nindent 12 }}
+          volumeMounts:
+            - { name: dshm, mountPath: /dev/shm }
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.hindsight.api.shm.sizeLimit }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.hindsight.api.service.name }}
+  {{- include "deps.componentLabels" (dict "root" $ "component" "hindsight-api") | nindent 2 }}
+spec:
+  type: {{ .Values.hindsight.api.service.type }}
+  selector:
+    {{- include "deps.selector" (dict "root" $ "component" "hindsight-api") | nindent 2 }}
+  ports:
+    - name: http
+      port: {{ .Values.hindsight.api.service.httpPort }}
+      targetPort: http
+      {{- with .Values.hindsight.api.service.httpNodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+      protocol: TCP
+    - name: ui
+      port: {{ .Values.hindsight.api.service.uiPort }}
+      targetPort: ui
+      {{- with .Values.hindsight.api.service.uiNodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+      protocol: TCP

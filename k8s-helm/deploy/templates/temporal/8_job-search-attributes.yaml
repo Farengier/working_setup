@@ -1,0 +1,58 @@
+{{- if .Values.temporal.searchAttributes.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "deps.fullname" . }}-temporal-search-attributes
+  {{- include "deps.componentLabels" (dict "root" $ "component" "temporal") | nindent 2 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "10"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "deps.selector" (dict "root" $ "component" "temporal") | nindent 6 }}
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: register-attributes
+          image: "{{ .Values.temporal.image.src }}"
+          imagePullPolicy: {{ .Values.temporal.image.pullPolicy }}
+          env:
+            - name: TEMPORAL_ADDRESS
+              value: "{{ .Values.temporal.service.name }}:{{ .Values.temporal.service.port }}"
+            - name: TEMPORAL_NAMESPACE
+              value: {{ .Values.temporal.namespace | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              until temporal operator cluster health --address "$TEMPORAL_ADDRESS" | grep -q SERVING; do
+                echo "waiting for temporal at $TEMPORAL_ADDRESS"
+                sleep 2
+              done
+
+              existing="$(temporal operator search-attribute list \
+                --address "$TEMPORAL_ADDRESS" --namespace "$TEMPORAL_NAMESPACE" 2>/dev/null || true)"
+
+              create_attr() {
+                name="$1"
+                type="$2"
+                if echo "$existing" | grep -qw "$name"; then
+                  echo "attribute $name already exists, skip"
+                  return 0
+                fi
+                echo "creating $name ($type)"
+                temporal operator search-attribute create \
+                  --address "$TEMPORAL_ADDRESS" --namespace "$TEMPORAL_NAMESPACE" \
+                  --name "$name" --type "$type"
+              }
+              {{- range .Values.temporal.searchAttributes.attributes }}
+              create_attr {{ .name | quote }} {{ .type | quote }}
+              {{- end }}
+
+              echo "search attributes are up to date"
+{{- end }}

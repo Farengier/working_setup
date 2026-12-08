@@ -1,0 +1,8 @@
+# cp values.local.yaml.example values.local.yaml
+# values.local.yaml в .gitignore, реальные секреты в git не попадают.
+
+postgres:
+  auth:
+    password: ""
+  # persistence:
+  #   existingClaim: postgres-pvc

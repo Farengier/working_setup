@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "deps.fullname" . }}-postgres
+  {{- include "deps.componentLabels" (dict "root" $ "component" "postgres") | nindent 2 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "deps.selector" (dict "root" $ "component" "postgres") | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "deps.selector" (dict "root" $ "component" "postgres") | nindent 6 }}
+    spec:
+      containers:
+        - name: postgres
+          image: "{{ .Values.postgres.image.src }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: {{ .Values.postgres.auth.username | quote }}
+            - name: POSTGRES_DB
+              value: {{ .Values.postgres.auth.database | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "deps.postgres.secretName" . }}
+                  key: password
+            {{- with .Values.postgres.pgdata }}
+            - name: PGDATA
+              value: {{ . | quote }}
+            {{- end }}
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "{{ .Values.postgres.auth.username }}", "-d", "{{ .Values.postgres.auth.database }}"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "{{ .Values.postgres.auth.username }}", "-d", "{{ .Values.postgres.auth.database }}"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+      volumes:
+        - name: data
+          {{- if .Values.postgres.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-postgres" (include "deps.fullname" .)) .Values.postgres.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.postgres.service.name }}
+  {{- include "deps.componentLabels" (dict "root" $ "component" "postgres") | nindent 2 }}
+spec:
+  type: {{ .Values.postgres.service.type }}
+  selector:
+    {{- include "deps.selector" (dict "root" $ "component" "postgres") | nindent 2 }}
+  ports:
+    - name: postgres
+      port: {{ .Values.postgres.service.port }}
+      targetPort: 5432
+      {{- with .Values.postgres.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}

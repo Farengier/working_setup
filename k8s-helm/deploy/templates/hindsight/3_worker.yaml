@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "deps.fullname" . }}-hindsight-worker
+  {{- include "deps.componentLabels" (dict "root" $ "component" "hindsight-worker") | nindent 2 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "deps.selector" (dict "root" $ "component" "hindsight-worker") | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "deps.selector" (dict "root" $ "component" "hindsight-worker") | nindent 6 }}
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-db
+          image: "{{ .Values.postgres.image.src }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          env:
+            - { name: PGHOST, value: "{{ .Values.postgres.service.name }}" }
+            - { name: PGPORT, value: {{ .Values.postgres.service.port | quote }} }
+            - { name: PGUSER, value: "{{ .Values.postgres.auth.username }}" }
+            - { name: DB_NAME, value: "{{ .Values.hindsight.db.name }}" }
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "deps.postgres.secretName" . }}
+                  key: password
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              i=0
+              until psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB_NAME" -tAc 'select 1'; do
+                i=$((i+1))
+                if [ "$i" -ge 60 ]; then
+                  echo "database $DB_NAME not ready after 180s" >&2
+                  exit 1
+                fi
+                echo "waiting for database $DB_NAME (attempt $i)"
+                sleep 3
+              done
+              echo "database $DB_NAME is ready"
+
+      containers:
+        - name: worker
+          image: "{{ .Values.hindsight.image.src }}"
+          imagePullPolicy: {{ .Values.hindsight.image.pullPolicy }}
+          command: ["hindsight-worker"]
+          ports:
+            - { name: metrics, containerPort: 8889 }
+          envFrom:
+            - configMapRef:
+                name: {{ include "deps.hindsight.configName" . }}
+            - secretRef:
+                name: {{ include "deps.hindsight.secretName" . }}
+          env:
+            # Уникальный id на реплику: иначе после пересоздания пода
+            # зависшие задачи не восстанавливаются.
+            - name: HINDSIGHT_API_WORKER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "deps.postgres.secretName" . }}
+                  key: password
+            - name: HINDSIGHT_API_DATABASE_URL
+              value: "postgresql://{{ .Values.postgres.auth.username }}:$(PGPASSWORD)@{{ .Values.postgres.service.name }}:{{ .Values.postgres.service.port }}/{{ .Values.hindsight.db.name }}"
+          resources:
+            {{- toYaml .Values.hindsight.worker.resources | nindent 12 }}
+          volumeMounts:
+            - { name: dshm, mountPath: /dev/shm }
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.hindsight.worker.shm.sizeLimit }}

@@ -1,0 +1,32 @@
+all: false
+filename: "{{.InterfaceName | snakecase}}.go"
+# Путь до моков по умолчанию в пакете test/mocks с удалением internal из пути пакета
+dir: 'test/mocks/{{replaceAll "/internal/" "/" .InterfaceDirRelative | trimPrefix "internal/" }}'
+force-file-write: true
+formatter: goimports
+formatter-options:
+  goimports:
+    all-errors: false
+    comments: true
+    format-only: true
+    fragment: false
+    local-prefix: ""
+    tab-indent: true
+    tab-width: 4
+generate: true
+include-auto-generated: false
+log-level: info
+structname: '{{.Mock}}{{.InterfaceName}}'
+pkgname: '{{.SrcPackageName}}'
+recursive: false
+resolve-internal-aliases: false
+require-template-schema-exists: true
+template: testify
+template-schema: '{{.Template}}.schema.json'
+packages:
+  your.company.com/path/to/some/package:
+    interfaces:
+      MyPackageInterface:
+  your.company.com/path/to/some/other/package:
+    interfaces:
+      AnotherMockableInterface:

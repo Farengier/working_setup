@@ -1,0 +1,51 @@
+fullnameOverride: ""
+
+postgres:
+  image:
+    src: "pgvector/pgvector:pg19"
+    pullPolicy: IfNotPresent
+  auth:
+    username: postgres
+    database: <MYPROJECT>
+    password: ""            # реальный пароль — только в values.local.yaml
+  pgdata: ""
+  persistence:
+    enabled: true
+    existingClaim: ""       # если задан то PVC создаваться не будет, смонтирует указанный
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+    storageClass: ""
+  service:
+    name: postgres-svc
+    type: NodePort
+    port: 5432
+    nodePort: 30901
+temporal:
+  image:
+    src: temporalio/auto-setup:1.29
+    pullPolicy: IfNotPresent
+  service:
+    name: temporal-svc
+    type: NodePort
+    port: 7233
+    nodePort: 30902
+  namespace: default
+  searchAttributes:
+    enabled: true
+    attributes:
+      - { name: project_id, type: keyword }
+      - { name: workflow_id, type: keyword }
+      - { name: memory_bank_id, type: keyword }
+      - { name: workflow_type, type: keyword }
+  ui:
+    enabled: true
+    image:
+      src: temporalio/ui:2.26.2
+      pullPolicy: IfNotPresent
+    service:
+      name: temporal-ui-svc
+      type: NodePort
+      port: 8080
+      nodePort: 30903
+    corsOrigins: "http://localhost:30903"

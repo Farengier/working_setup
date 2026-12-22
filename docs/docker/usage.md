@@ -5,10 +5,15 @@ sudo ln -sf ~/.colima/default/docker.sock /var/run/docker.sock
 
 # Собираем image
 ```bash
+# Авторизуемся в репозитории
 docker login <registry> -u {keyid} -p {password}
 docker tag {image}:{tag} <registry>/{repository_name}:{tag}
+# Пуш ранее собранного образа
 docker push <registry>/{repository_name}:{tag}
 docker buildx build -t <имя> .
+
+# Собрать образ
+docker image build -t <login>/<app>:<tag> .
 ```
 
 ## Очистка
@@ -36,6 +41,11 @@ docker container stats
 ## Логи
 ```bash
 docker logs <cont.name>
+```
+
+# Работаем с контейнером
+```bash
+docker exec -it <container> <app>
 ```
 
 # Compose

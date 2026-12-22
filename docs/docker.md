@@ -1,19 +1,45 @@
 # Интеграция из go для mac
+```bash
 sudo ln -sf ~/.colima/default/docker.sock /var/run/docker.sock
+```
 
 # Собираем image
+```bash
 docker login <registry> -u {keyid} -p {password}
 docker tag {image}:{tag} <registry>/{repository_name}:{tag}
 docker push <registry>/{repository_name}:{tag}
 docker buildx build -t <имя> .
+```
+
+## Очистка
+```bash
+docker system prune
+```
 
 # Запускаем image
+
 ## Просто запуск с последующим удалением
+```bash
 docker run --rm <имя>
+```
+
 ## Запуск интерактивно
+```bash
 docker run -it <имя>
+```
+
+## Проверка ресурсов
+```bash
+docker container stats
+```
+
+## Логи
+```bash
+docker logs <cont.name>
+```
 
 # Compose
+
 ## Пересоздание
 Если надо пересобрать контейнер (изменилась конфигурация, обновился код, etc) - поможет пересоздание контейнера
 `docker compose recreate`
@@ -38,4 +64,30 @@ docker run -it <имя>
     app-2:
       <<: *base-app
       ports: ["8081:80"]
+```
+
+# Практика контейнеризации
+
+## Аргументы командной строки
+Если приложению нужны аргументы командной строки то запускаться оно в докерфайле должно через
+```Dockerfile
+ENTRYPOINT ["/appbinary"]
+```
+Тогда запуск передаст аргументы в appbinary
+```
+docker run <image> <args> 
+```
+
+## Env
+Другой вариант передать параметры в приложение - env
+В приложении просто читаем env-параметры а при запуске или в docker-compose их указываем
+```bash
+docker run -e APP_PARAM=foo <image>
+```
+```yaml
+services:
+  groxy:
+    image: myapp:latest
+    environment:
+      APP_PARAM: foo
 ```

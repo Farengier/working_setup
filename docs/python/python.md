@@ -13,3 +13,14 @@ uv install python <version>
 
 Деактивируем
 `deactivate`
+
+## Подготовка зависимостей
+Для получения списка зависимостей проекта:
+```bash
+pip freeze
+```
+
+Для установки этого списка
+```bash
+pip install -r <file>
+```

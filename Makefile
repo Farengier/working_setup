@@ -1,5 +1,5 @@
 build: .urldecode
-	
+
 .urldecode:
 	@echo "Собираем urldecode"
 	VERSION=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")

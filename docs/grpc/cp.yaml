@@ -1,0 +1,34 @@
+## ---[[ Перед редактированием просьба прочитать эту заметку: ]]---
+## go install github.com/Semior001/groxy/cmd/groxy@latest
+##
+## * Запуск groxy --file.name .local/mocks/cp.yaml --addr=:9099
+## * Правила в этом файле применяются в порядке указания, сверху вниз.
+## * При запущенном groxy можно менять конфигурацию - она перечитается в течении пары секунд
+## * Если используется groxypb.matcher и ловится паника - укажи все передаваемые поля (это баг версии 0.7.0)
+
+version: 1
+
+rules:
+  # Failure quota request if subject_id < 30000000-0000-0000-0000-000000000000
+  - match:
+      uri: "(.*).MyDependencyService/ProcCall"
+      body: |
+        message CallRequest {
+          option (groxypb.target) = true;
+          SubMsg sub = 1 [(groxypb.matcher) = 'sub.GetFieldByName("id") < "30000000-0000-0000-0000-000000000000"'];
+          bytes amount = 2 [(groxypb.matcher) = 'true'];
+          string updated_by = 3 [(groxypb.matcher) = 'true'];
+        }
+        message SubMsg {
+          string action = 1;
+          string value = 2;
+          string id = 3;
+        }
+    respond: { status: { code: "RESOURCE_EXHAUSTED", message: "quota exceeded" } }
+
+  - match: { uri: "(.*).v1.MyDependencyService/ProcCall" }
+    respond: { body: "message Response { option (groxypb.target) = true; }" }
+
+  # All other requests fail
+  - match: { uri: "(.*)" }
+    respond: { status: { code: "INTERNAL", message: "this is an unexpected mock method" } }

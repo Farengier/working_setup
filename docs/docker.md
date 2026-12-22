@@ -1,3 +1,6 @@
+# Интеграция из go для mac
+sudo ln -sf ~/.colima/default/docker.sock /var/run/docker.sock
+
 # Собираем image
 docker login <registry> -u {keyid} -p {password}
 docker tag {image}:{tag} <registry>/{repository_name}:{tag}
